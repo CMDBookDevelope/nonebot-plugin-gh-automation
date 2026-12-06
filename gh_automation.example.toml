@@ -1,0 +1,32 @@
+# 复制为 gh_automation.toml，再填写真实的仓库、QQ 群号和文件夹。
+# 所有全局选项必须写在第一个 [[repositories]] 之前。
+poll_interval_seconds = 300
+first_run = "skip_existing"  # 可改为 latest：首次另外同步最新的一个版本
+# bot_id = "123456789"       # 多机器人在线时指定上传账号
+# github_token_env = "GITHUB_TOKEN"  # Token 要放在进程环境变量中
+# state_file = ".gh-automation-state.json"
+# cache_dir = ".gh-automation-cache"
+# napcat_cache_dir = "/shared/gh-cache"  # 同一缓存目录在 NapCat 容器内的路径
+# max_asset_size_mb = 2048
+
+[[repositories]]
+repo = "owner/app"
+include_prereleases = false
+
+[[repositories.targets]]
+group_id = 123456789
+folder = "软件更新"  # 必须在该群的群文件中预先创建
+
+# 给同一个仓库增加第二个目标：
+# [[repositories.targets]]
+# group_id = 987654321
+# folder_id = "真实的文件夹ID"  # folder 和 folder_id 只能配置一个
+
+# 监听另一个仓库：
+# [[repositories]]
+# repo = "another-owner/another-project"
+# include_prereleases = true
+#
+# [[repositories.targets]]
+# group_id = 123456789
+# folder = "项目发布"

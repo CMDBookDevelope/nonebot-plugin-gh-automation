@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -38,6 +40,13 @@ async def find_folder(bot: Bot, target: Target) -> str:
 def display_name(asset: Asset) -> str:
     name = re.sub(r"[\\/\x00-\x1f\x7f]", "_", asset.name).strip()
     return name if name not in {"", ".", ".."} else f"asset-{asset.id}"
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    tag: str
+    uploaded: int
+    failed: int
 
 
 class ReleaseWatcher:
@@ -104,22 +113,43 @@ class ReleaseWatcher:
                     if folder_id := folders[target.key]:
                         resolved.append((target, folder_id))
                 if resolved:
-                    await self._deliver(repo.repo, release, asset, state, bot, resolved)
+                    record = partial(self._record_delivery, state, release.id, asset.id)
+                    await self._deliver(repo.repo, release, asset, bot, resolved, on_uploaded=record)
+
+    def _record_delivery(self, state: RepositoryState, release_id: int, asset_id: int, target: Target) -> None:
+        state.mark_delivered(release_id, asset_id, target.key)
+        self.store.dirty = True
+        self.store.save()
+
+    async def fetch(self, bot: Bot, repo: str, version: str, target: Target) -> FetchResult:
+        folder_id = await find_folder(bot, target)
+        release = await self.github.get_release(repo, version)
+        assets = await self.github.release_assets(repo, release.id)
+        uploaded = 0
+        for asset in assets:
+            uploaded += await self._deliver(repo, release, asset, bot, [(target, folder_id)])
+        return FetchResult(release.tag_name, uploaded, len(assets) - uploaded)
 
     async def _deliver(
-        self, repo: str, release: Release, asset: Asset, state: RepositoryState,
-        bot: Bot, targets: list[tuple[Target, str]],
-    ) -> None:
+        self, repo: str, release: Release, asset: Asset, bot: Bot,
+        targets: list[tuple[Target, str]], *, on_uploaded: Callable[[Target], None] | None = None,
+    ) -> int:
+        uploaded = 0
         name = display_name(asset)
-        self.settings.cache_dir.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(prefix="gh-release-", dir=self.settings.cache_dir) as tmp:
+        try:
+            self.settings.cache_dir.mkdir(parents=True, exist_ok=True)
+            temp = TemporaryDirectory(prefix="gh-release-", dir=self.settings.cache_dir)
+        except OSError as exc:
+            logger.warning(f"[GH Automation] {repo}@{release.tag_name} 创建下载缓存失败：{exc}")
+            return 0
+        with temp as tmp:
             # Never use the remote name as a local filesystem path.
             path = Path(tmp) / "payload"
             try:
                 await self.github.download(repo, asset, path)
             except (GitHubError, OSError) as exc:
                 logger.warning(f"[GH Automation] {repo}@{release.tag_name} 下载 {name!r} 失败：{exc}")
-                return
+                return 0
             file = self.settings.napcat_path(path)
             for target, folder_id in targets:
                 try:
@@ -133,10 +163,11 @@ class ReleaseWatcher:
                         f"投递到群 {target.group_id} 失败：{exc}"
                     )
                     continue
-                state.mark_delivered(release.id, asset.id, target.key)
-                self.store.dirty = True
-                self.store.save()
+                uploaded += 1
+                if on_uploaded is not None:
+                    on_uploaded(target)
                 logger.info(
                     f"[GH Automation] {repo}@{release.tag_name} 的 {name!r} "
                     f"已投递到群 {target.group_id}"
                 )
+        return uploaded

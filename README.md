@@ -1,6 +1,6 @@
 # GitHub Release 群文件同步
 
-NoneBot 2 插件：轮询一个或多个 GitHub 仓库，把新 Release 的附件上传到 NapCatQQ 的指定群文件夹。只读取 GitHub 的 `assets`，不下载自动生成的 **Source code (zip / tar.gz)**；发布者手动上传的 `.zip`、`.tar.gz` 照常同步。不发群聊消息。
+NoneBot 2 插件：轮询一个或多个 GitHub 仓库，把新 Release 的附件上传到 NapCatQQ 的指定群文件夹，也支持在群里手动发起抓取。只下载 Release 附件，不下载 GitHub 自动生成的 **Source code (zip / tar.gz)**；发布者手动上传的 `.zip`、`.tar.gz` 照常同步。自动同步不会发送群聊提示。
 
 ## 安装
 
@@ -43,6 +43,21 @@ folder = "软件更新"
 - **多个机器人**：设置 `bot_id = "机器人QQ号"` 选择上传账号。不指定时仅在恰好有一个 OneBot v11 机器人在线时上传。
 - **Docker / 分容器**：附件在 NoneBot 下载、由 NapCat 读取，所以两端必须能访问同一份文件。把同一共享目录挂载到两端，并设置 `cache_dir` 为 NoneBot 侧路径、`napcat_cache_dir` 为 NapCat 侧绝对路径。若两端看到的绝对路径相同，可省略 `napcat_cache_dir`。临时目录仅供创建账号访问；请确保 NapCat 进程有穿越目录和读取文件的权限（例如使用同一有效 UID）。只连上 WebSocket 不会自动共享磁盘。
 - **大小及频率**：`max_asset_size_mb` 默认 2048（MiB）；群文件仍受 QQ 侧的权限、单文件大小和容量限制。`poll_interval_seconds` 默认 300，最小 30；轮询完成后等待该间隔再检查，避免重叠。大型仓库的 Release 列表可能需要分页并消耗更多 API 配额。
+
+## 在群里手动抓取
+
+实际 @ 机器人后发送以下指令（不需要 `/`）：
+
+```text
+@bot fetch latest AAA
+@bot fetch v1.2.3 软件 更新
+@bot fetch --repo owner/project latest AAA
+```
+
+- `latest` 使用 GitHub 标记的最新正式 Release；也可以填写准确的 Release tag（如 `v1.2.3` 或 `release/v1.2.3`），手动按 tag 可以抓取已发布的预发布版本。若标签本身叫 `latest`，请写 `tag:latest`。
+- 命令只接受群主、群管理员或 NoneBot 超级用户，并只会抓取配置了当前群的仓库。当前群只有一个仓库时自动选用；有多个时，优先按配置中的目标文件夹名称匹配唯一仓库，否则要加 `--repo owner/project`。
+- 文件夹必须已存在于当前群的群文件根目录。名称可以包含空格，不需要引号，也可以和自动同步用的文件夹不同。
+- 抓取结束后会在群里报告上传成功和失败的数量。手动抓取不读取或修改自动同步的去重状态，重复运行会再次上传附件。每个 NoneBot 进程同时只接受一个手动任务。
 
 ## 状态和重试
 

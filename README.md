@@ -7,10 +7,10 @@ NoneBot 2 插件：轮询一个或多个 GitHub 仓库，把新 Release 的附�
 需要 Python 3.11+、已接入 NapCatQQ 的 NoneBot 2，以及已注册的 OneBot v11 适配器。在 NoneBot 使用的 Python 环境执行：
 
 ```bash
-python -m pip install /path/to/nonebot-plugin-gh-automation
+python -m pip install nonebot-plugin-gh-automation
 ```
 
-包发布到 PyPI 后也可用 `python -m pip install nonebot-plugin-gh-automation` 安装。在 NoneBot 项目的 `pyproject.toml` 已有的 `[tool.nonebot]` 配置中，把 `nonebot_plugin_gh_automation` 加入 `plugins` 列表，例如：
+在 NoneBot 项目的 `pyproject.toml` 已有的 `[tool.nonebot]` 配置中，把 `nonebot_plugin_gh_automation` 加入 `plugins` 列表，例如：
 
 ```toml
 [tool.nonebot]
@@ -52,16 +52,6 @@ folder = "软件更新"
 
 群文件 API 参考：[koishi-plugin-qq-tools-mywl](https://github.com/MYwl-yyds/koishi-plugin-qq-tools-mywl#readme)。
 
-## 发布到 PyPI
+## 许可证
 
-首次发布前，在 [PyPI 的 Publishing 设置](https://pypi.org/manage/account/publishing/) 添加 GitHub **Pending Publisher**：
-
-| 字段 | 值 |
-| --- | --- |
-| PyPI Project Name | `nonebot-plugin-gh-automation` |
-| Owner | `CMDBookDevelope` |
-| Repository | `nonebot-plugin-gh-automation` |
-| Workflow name | `publish.yml` |
-| Environment name | `pypi` |
-
-然后在 GitHub Actions 的 **Publish to PyPI** 手动选 `main` 运行。推送代码不会自动发布。后续发布请先更新 `pyproject.toml` 的版本号。项目沿用仓库的 [GPL-3.0 许可证](LICENSE)。
+[GPL-3.0](LICENSE)。

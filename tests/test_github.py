@@ -34,6 +34,51 @@ def test_download_follows_redirect_without_leaking_token(tmp_path):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    "metadata,use_mirror",
+    [
+        ({"private": False, "visibility": "public"}, True),
+        ({"private": True, "visibility": "private"}, False),
+        ({"private": False, "visibility": "internal"}, False),
+        (None, False),
+    ],
+)
+def test_mirror_only_downloads_public_assets_without_github_token(tmp_path, metadata, use_mirror):
+    payload = b"public release artifact"
+    asset_path = "/foo/bar/releases/download/v1.0/my%20asset.zip"
+    asset = Asset(
+        id=123, name="my asset.zip", size=len(payload), state="uploaded",
+        digest="sha256:" + hashlib.sha256(payload).hexdigest(),
+        browser_download_url="https://github.com" + asset_path,
+    )
+    hosts = []
+    received = []
+
+    def handle(request):
+        hosts.append(request.url.host)
+        if request.url.host == "mirror.example":
+            assert str(request.url) == f"https://mirror.example/https://github.com{asset_path}"
+            assert "Authorization" not in request.headers
+        else:
+            assert request.url.host == "api.github.com"
+            assert request.headers["Authorization"] == "Bearer test-only"
+            if request.url.path == "/repos/foo/bar":
+                return httpx.Response(200, json=metadata) if metadata else httpx.Response(403)
+            assert request.url.path == "/repos/foo/bar/releases/assets/123"
+        return httpx.Response(200, content=payload)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            github = GitHub(client, "test-only", 100, mirror="https://mirror.example/https://github.com/")
+            destination = tmp_path / "payload"
+            await github.download("foo/bar", asset, destination, on_progress=received.append)
+            assert destination.read_bytes() == payload
+
+    asyncio.run(run())
+    assert hosts == ["api.github.com", "mirror.example" if use_mirror else "api.github.com"]
+    assert received == [len(payload)]
+
+
 def test_download_rejects_truncated_and_corrupt_assets(tmp_path):
     async def run():
         def handle(request):

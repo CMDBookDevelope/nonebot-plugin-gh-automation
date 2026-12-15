@@ -5,6 +5,7 @@ import tomllib
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Literal, Self
 
+import httpx
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -66,11 +67,30 @@ class Settings(SettingsModel):
     poll_interval_seconds: Annotated[int, Field(ge=30)] = 300
     first_run: Literal["skip_existing", "latest"] = "skip_existing"
     github_token_env: NonEmpty = "GITHUB_TOKEN"
+    mirror: NonEmpty | None = None
     bot_id: NonEmpty | None = None
     state_file: Path = Path(".gh-automation-state.json")
     cache_dir: Path = Path(".gh-automation-cache")
     napcat_cache_dir: NonEmpty | None = None
     max_asset_size_mb: Annotated[int, Field(gt=0)] = 2048
+    retry_failed_uploads: bool = False
+    upload_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+
+    @field_validator("mirror")
+    @classmethod
+    def normalize_mirror(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        error = "mirror 必须是无用户名、密码、查询参数或片段的 HTTP(S) URL 前缀"
+        if any(char.isspace() or char in "\\?#" for char in value):
+            raise ValueError(error)
+        try:
+            url = httpx.URL(value)
+        except httpx.InvalidURL:
+            raise ValueError(error) from None
+        if url.scheme not in {"http", "https"} or not url.host or url.userinfo:
+            raise ValueError(error)
+        return str(url).rstrip("/") + "/"
 
     @model_validator(mode="after")
     def unique_repos(self) -> Self:

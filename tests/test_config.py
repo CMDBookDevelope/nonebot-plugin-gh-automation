@@ -13,6 +13,7 @@ def test_load_config_with_paths_relative_to_toml(tmp_path):
     config_path.write_bytes(example.read_bytes())
     settings = load_settings(config_path)
     assert settings.repositories[0].repo == "owner/app"
+    assert settings.mirror is None
     assert settings.state_file == tmp_path / ".gh-automation-state.json"
     assert settings.cache_dir == tmp_path / ".gh-automation-cache"
     local_file = settings.cache_dir / "gh-release-abc" / "payload"
@@ -38,6 +39,33 @@ def test_load_config_with_paths_relative_to_toml(tmp_path):
 def test_invalid_repository_or_target_config_is_rejected(repo, targets):
     with pytest.raises(ValidationError):
         Settings.model_validate({"repositories": [{"repo": repo, "targets": targets}]})
+
+
+@pytest.mark.parametrize(
+    "mirror,expected",
+    [
+        ("https://gh-proxy.org/https://github.com/", "https://gh-proxy.org/https://github.com/"),
+        ("https://gh-proxy.org/https://github.com", "https://gh-proxy.org/https://github.com/"),
+        ("gh-proxy.org", None),
+        ("ftp://gh-proxy.org/", None),
+        ("https://user:secret@gh-proxy.org/", None),
+        ("https://gh-proxy.org/?target=", None),
+        ("https://gh-proxy.org/#fragment", None),
+    ],
+)
+def test_mirror_config(tmp_path, mirror, expected):
+    config = tmp_path / "gh_automation.toml"
+    config.write_text(
+        f'mirror = "{mirror}"\n'
+        '[[repositories]]\nrepo = "foo/bar"\n'
+        '[[repositories.targets]]\ngroup_id = 1\nfolder = "Releases"\n',
+        encoding="utf-8",
+    )
+    if expected is None:
+        with pytest.raises(ValidationError, match="mirror"):
+            load_settings(config)
+    else:
+        assert load_settings(config).mirror == expected
 
 
 def test_corrupt_state_is_not_overwritten(tmp_path):

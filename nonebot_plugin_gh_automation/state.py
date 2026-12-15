@@ -16,6 +16,24 @@ class RepositoryState(Record):
     ignored_releases: set[int] = Field(default_factory=set)
     # release ID -> asset ID -> successfully uploaded target keys
     delivered: dict[int, dict[int, set[str]]] = Field(default_factory=dict)
+    # Persist before sending a non-idempotent upload; an absent reply does not prove failure.
+    attempted: dict[int, dict[int, set[str]]] = Field(default_factory=dict)
+
+    def was_attempted(self, release: int, asset: int, target: str) -> bool:
+        return target in self.attempted.get(release, {}).get(asset, ())
+
+    def mark_attempted(self, release: int, asset: int, target: str) -> None:
+        self.attempted.setdefault(release, {}).setdefault(asset, set()).add(target)
+
+    def clear_attempt(self, release: int, asset: int, target: str) -> None:
+        assets = self.attempted.get(release)
+        if assets is None or asset not in assets:
+            return
+        assets[asset].discard(target)
+        if not assets[asset]:
+            del assets[asset]
+        if not assets:
+            del self.attempted[release]
 
     def was_delivered(self, release: int, asset: int, target: str) -> bool:
         return target in self.delivered.get(release, {}).get(asset, ())
